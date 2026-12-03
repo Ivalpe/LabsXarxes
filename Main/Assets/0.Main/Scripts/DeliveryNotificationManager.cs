@@ -1,37 +1,7 @@
-// =================================================================================================
-//  Lab 8 - Reliability over UDP: DELIVERY NOTIFICATION MANAGER
-//  XJO - Xarxes per a Jocs Online
-// =================================================================================================
-//
-//  THE EXERCISE
-//    The theory's Delivery Notification Manager (XJO-3.2 slides 36 to 47), in C#, same names.
-//    Every packet you send starts with a header (slide 8):
-//      [sequence, 4 bytes][hasAcks, 1 byte]                          5 bytes, nothing noted
-//      [sequence, 4 bytes][hasAcks, 1 byte][start, 4][count, 1]      10 bytes, one ack range
-//      then your packet, from the MsgType byte on, as before.
-//    One manager per connection: on the server one per ClientProxy, on the client one.
-//    Given: WritePendingAcks, AddPendingAck, AckRange (end of this file), Success and Failure.
-//
-//  HOW TO RUN IT
-//    Open the scene S_ReliabilityTest and press Play. Each check says PASS, FAIL or SKIPPED.
-//
-//  WHAT YOU HAVE TO DO
-//    TODO 1 to 4 below. Delete the Lab8Todo.NotDone(...) line and write yours.
-//    Then TODO 5 and 6 in ReliableChannel.cs.
-//    Stuck? Disable the GameObject "ReliabilityTest", enable "ReliabilityTestSolution", and compare.
-//    Its code is in DeliveryNotificationManagerSolution.cs.
-//
-//  THEN, IN YOUR GAME (slides 19 to 22)
-//    SendPacket writes the header before your bytes and returns the sequence (slide 20).
-//    Receive reads it first: ProcessSequenceNumber, then ProcessAcks, then your OnPacketReceived
-//    (slide 21). Call ProcessTimedOutPackets every frame. Both sides send at least one packet
-//    every tick, an empty one if there is nothing to say (slide 22).
-//
-// =================================================================================================
-
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
 using UnityEngine;
 
 namespace Lab8
@@ -51,19 +21,13 @@ namespace Lab8
         int m_nextExpectedSequence;
         readonly List<(int sequence, float timeDispatched)> m_inFlight = new List<(int, float)>();   // oldest first
         readonly List<AckRange> m_pendingAcks = new List<AckRange>();
-
-        // For your debug overlay (slide 32) and the test scene.
+        
         public int InFlight { get { return m_inFlight.Count; } }
         public int PendingAcks { get { return m_pendingAcks.Count; } }
         public float Loss { get { return dropped + delivered == 0 ? 0f : dropped / (float)(dropped + delivered); } }
 
-        // ---------------------------------------------------------------------------- sending ---
+      
 
-        // --------------------------------------------------------------------------------- TODO 1 ---
-        //  Goal: the first 4 bytes of the header (slide 9). Take the next number and move the counter,
-        //  write it, count it in dispatched, and put the packet in m_inFlight with the time it left,
-        //  clock(). Return the number, the caller needs it later (slide 20).
-        //  Test scene when it works:  (a) header 5 bytes without acks, 10 with a range, 1 in flight
         public int WriteSequenceNumber(BinaryWriter writer)
         {
             int sequence = m_nextOutgoingSequence++;
@@ -73,7 +37,7 @@ namespace Lab8
             return sequence;
         }
 
-        // Given, slide 10. One range per packet, the oldest. Once written, it is crossed off.
+      
         public void WritePendingAcks(BinaryWriter writer)
         {
             bool hasAcks = m_pendingAcks.Count > 0;
@@ -85,14 +49,6 @@ namespace Lab8
             }
         }
 
-        // -------------------------------------------------------------------------- receiving ---
-
-        // --------------------------------------------------------------------------------- TODO 2 ---
-        //  Goal: read the other side's sequence (slides 11 and 12). Lower than m_nextExpectedSequence?
-        //  An old packet, return false and the caller drops it. Otherwise the next expected is its
-        //  number + 1, note it for the ack with AddPendingAck, and return true.
-        //  Test scene when it works:  (c) received 0, 1, 3, ranges [0, 2] then [3, 1]
-        //                             (d) received 0, 2, 1, packet 1 dropped
         public bool ProcessSequenceNumber(BinaryReader reader)
         {
             int sequence = reader.ReadInt32();
@@ -102,7 +58,7 @@ namespace Lab8
             return true;
         }
 
-        // Given, slide 12. Right after the last range? That range grows. If not, a new range.
+        
         void AddPendingAck(int sequence)
         {
             if (m_pendingAcks.Count == 0 || !m_pendingAcks[m_pendingAcks.Count - 1].ExtendIfShould(sequence))

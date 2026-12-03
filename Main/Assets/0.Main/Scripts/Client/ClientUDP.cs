@@ -1,6 +1,8 @@
+using Lab8;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -100,16 +102,27 @@ public class ClientUDP : MonoBehaviour
         ReceiveLoop();
     }
 
-    public void SendPacket(byte[] payload)
+    public int SendPacket(byte[] payload)
     {
-        if (m_socket == null || m_serverEndPoint == null || payload == null) return;
+        if (m_socket == null || m_serverEndPoint == null || payload == null) return 0;
 
         try
         {
-            SendRaw(m_socket, payload, m_serverEndPoint);                 // TODO 4
+            //SendRaw(m_socket, payload, m_serverEndPoint);                 // TODO 4
+
+            MemoryStream stream = new MemoryStream();
+            BinaryWriter writer = new BinaryWriter(stream);
+            DeliveryNotificationManager delivery = new DeliveryNotificationManager();
+            int sequence = delivery.WriteSequenceNumber(writer);
+            delivery.WritePendingAcks(writer);
+            writer.Write(payload);
+            netSim.Send(stream.ToArray(), m_serverEndPoint);
+            return sequence;
         }
         catch (SocketException e) { Log("[CLIENT] Send failed: " + e.SocketErrorCode); }
         catch (ObjectDisposedException) { }
+
+        return 0;
     }
 
     public void SendString(string text)

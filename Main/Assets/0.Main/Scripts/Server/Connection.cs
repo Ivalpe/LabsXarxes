@@ -1,6 +1,8 @@
+using Lab8;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -45,6 +47,8 @@ public class Connection : MonoBehaviour
     readonly ConcurrentQueue<PacketTCP> m_inboxTCP = new ConcurrentQueue<PacketTCP>();
     readonly HashSet<int> m_warned = new HashSet<int>();
     volatile bool m_running;
+
+    Dictionary<EndPoint, DeliveryNotificationManager> deliveryList = new Dictionary<EndPoint, DeliveryNotificationManager>();
 
 
     //State puzzle
@@ -516,10 +520,28 @@ public class Connection : MonoBehaviour
 
     void OnPacketReceivedUDP(byte[] data, EndPoint from)
     {
+        BinaryReader reader = new BinaryReader(new MemoryStream(data));
+        DeliveryNotificationManager delivery = DeliveryFor(from);
+        if (!delivery.ProcessSequenceNumber(reader)) return;
+        delivery.ProcessAcks(reader);
+
         //if communication is received --> reset ping timer (and add it to pings list, if first packet received)
         udpPings[from] = 0f;
 
         serializer.Deserialize(data, null, from);
+    }
+
+    public DeliveryNotificationManager DeliveryFor(EndPoint ep)
+    {
+        if (deliveryList.TryGetValue(ep, out DeliveryNotificationManager delivery))
+        {
+            return delivery;
+        }
+        else
+        {
+            deliveryList[ep] = new DeliveryNotificationManager();
+            return deliveryList[ep];
+        }
     }
 
     public void RegisterUDPClient(EndPoint from)
