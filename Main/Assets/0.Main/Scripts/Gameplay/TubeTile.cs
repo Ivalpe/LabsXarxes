@@ -26,8 +26,8 @@ public class TubeTile : NetObject
     AudioSource pipeSource;
 
     AudioClip[] pipeRotSFX;
-    
 
+    //public bool correct = false;
     bool initialized = false;
 
     void Awake()
@@ -157,6 +157,12 @@ public class TubeTile : NetObject
 
         w.Write(rotIndex);
 
+        if (pipeControl == null) pipeControl = FindAnyObjectByType<PipeControl>();
+        if (pipeControl == null || pipeControl.pipeMap == null) return;
+        Pipe pipe = pipeControl.pipeMap[xIndex, yIndex];
+
+        w.Write(pipe.correct);
+
         
     }
     public override void Read(BinaryReader r)
@@ -173,11 +179,15 @@ public class TubeTile : NetObject
 
         int newRotIndex = r.ReadInt32(); //just for reading
 
+        
+
         //creatingTile = r.ReadBoolean();
 
         if (pipeControl == null) pipeControl = FindAnyObjectByType<PipeControl>();
         if (pipeControl == null || pipeControl.pipeMap == null) return;
         Pipe pipe = pipeControl.pipeMap[xIndex, yIndex];
+
+        pipe.correct = r.ReadBoolean();
 
         if (!initialized) //you initialized board on the server, but never on the client!
         {
@@ -205,6 +215,11 @@ public class TubeTile : NetObject
             }
         }
 
+        if (pipe.correct)
+        {
+            Texture correctTex = pipe.type == 0 ? pipeControl.correctCorner : pipeControl.correctStraight;
+            GetComponent<Renderer>().material.SetTexture("_MainTex", correctTex);
+        }
         
         
     }

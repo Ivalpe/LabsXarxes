@@ -15,6 +15,8 @@ public class Pipe
 
     public Color tileColor = Color.white;
 
+    public bool correct = false;
+
     public int rotIndex = 0;
 
     
@@ -232,7 +234,10 @@ public class PipeControl : MonoBehaviour
                     foreach (var t in correctTiles)
                     {
                         Texture correctTex = t.type == 0 ? correctCorner : correctStraight;
-                        t.tileGO.GetComponent<Renderer>().material.SetTexture("_BaseMap", correctTex);
+                        t.tileGO.GetComponent<Renderer>().material.SetTexture("_MainTex", correctTex);
+                        t.correct = true;
+                        
+                        if (connectionManager) connectionManager.replicationServer.MarkUpdate(t.tileGO.GetComponent<NetObject>().id);
                     }
 
                     solved = true; //connectionManager.DebugWinGame();

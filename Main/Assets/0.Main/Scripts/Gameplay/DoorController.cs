@@ -44,7 +44,7 @@ public class DoorController : NetObject
             doorLight.intensity = currentLightIntensity;
         }
 
-        serverManager.postiionDoorZ = transform.localPosition.z;
+        if(serverManager) serverManager.postiionDoorZ = transform.localPosition.z;
     }
     
     //Slowly closes the door until its fully closed from the previously setted up pos
