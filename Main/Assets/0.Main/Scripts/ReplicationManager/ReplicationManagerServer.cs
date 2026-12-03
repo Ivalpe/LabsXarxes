@@ -25,6 +25,8 @@ public class ReplicationManagerServer
     Dictionary<int, ReplicationAction> m_repeatAction = new Dictionary<int, ReplicationAction>();
     Dictionary<int, float> m_repeatUntil = new Dictionary<int, float>();
 
+    readonly Dictionary<int, List<(int id, ReplicationAction action)>> m_carried = new Dictionary<int, List<(int id, ReplicationAction action)>>();
+
     // Packet number to ignore old packets
     int m_sequence;
 
