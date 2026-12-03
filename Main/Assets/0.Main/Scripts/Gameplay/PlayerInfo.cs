@@ -26,8 +26,8 @@ public class PlayerInfo
     public PlayerInfo()
     {
         id = 0;
-        position = Vector3.zero;
-        rotation = Vector3.zero;
+        Vector3 pos = SpawnManager.Instance.GetSpawnPosition(id);
+        Vector3 rot = SpawnManager.Instance.GetSpawnRotation(id);
         scale = Vector3.one;
         //yVelocity = 0;
         playerName = "Unknown";
