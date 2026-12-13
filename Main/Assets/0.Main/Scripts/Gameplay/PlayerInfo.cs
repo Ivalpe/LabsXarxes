@@ -1,6 +1,7 @@
-using System;
-using System.Xml;
 using NUnit.Framework;
+using System;
+using System.Collections.Generic;
+using System.Xml;
 using UnityEngine;
 
 [Serializable]
@@ -10,24 +11,27 @@ public class PlayerInfo
     public Vector3 position;
     public Vector3 rotation;
     public Vector3 scale;
-
+    public float velY = 0f;
     //public float yVelocity;
 
-    
+
     public string playerName;
     public byte colorIndex;
     public UnityEngine.Color color;
 
     
-
     //to handle input
     public PlayerMoveInput input;
+
+    // Lab 9: Ordered queue of inputs + last processed sequence number
+    public int lastProcessedInput = -1;
+    public readonly Queue<NetInput> pendingInputs = new Queue<NetInput>();
 
     public PlayerInfo()
     {
         id = 0;
-        Vector3 pos = SpawnManager.Instance.GetSpawnPosition(id);
-        Vector3 rot = SpawnManager.Instance.GetSpawnRotation(id);
+        position = SpawnManager.Instance != null ? SpawnManager.Instance.GetSpawnPosition(id) : Vector3.zero;
+        rotation = SpawnManager.Instance != null ? SpawnManager.Instance.GetSpawnRotation(id) : Vector3.zero;
         scale = Vector3.one;
         //yVelocity = 0;
         playerName = "Unknown";
@@ -55,6 +59,7 @@ public class PlayerInfo
         position = p.position;
         rotation = p.rotation;
         scale = p.scale;
+        velY = p.velY;
         //yVelocity = p.yVelocity;
         colorIndex = p.colorIndex;
         color = p.color;
@@ -70,6 +75,7 @@ public class PlayerInfo
         rotation = rot;
         //yVelocity = yVel;
         colorIndex = index;
+        input = new PlayerMoveInput();
     }
 
     public void SetInput(float hor, float vet, float yaw, bool jump/*, bool grounded*/)
@@ -81,6 +87,10 @@ public class PlayerInfo
         //input.grounded = grounded;
     }
 
+    public void EnqueueInput(NetInput netInput)
+    {
+        pendingInputs.Enqueue(netInput);
+    }
 }
 
 public class PlayerMoveInput

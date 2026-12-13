@@ -87,7 +87,7 @@ public class ReplicationManagerServer
         writer.Write((byte)MainSerializer.MsgType.Replication);
         writer.Write(m_sequence++);
         writer.Write(m_pending.Count);
-
+        m_written = new List<(int id, ReplicationAction action)>();
         // Put each changed object in the packet
         foreach (KeyValuePair<int, ReplicationAction> entry in m_pending)
         {

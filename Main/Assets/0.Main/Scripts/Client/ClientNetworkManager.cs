@@ -27,7 +27,8 @@ public class ClientNetworkManager : NetworkManager
 
     //user/player id
     public int userId;
-
+    public RenderClock renderClock = new RenderClock();
+    public int currentPacketTick = 0;
     //ping timer (UDP)jump
     float pingInterval = 1f;
     float pingTimer = 0f;
@@ -222,29 +223,44 @@ public class ClientNetworkManager : NetworkManager
             ctrlDisplay = FindAnyObjectByType<ControlsDisplay>(FindObjectsInactive.Include);
         }
 
-        //smoothly apply transform (done here instead of OnWorldUpdate to avoid jitter)
-        foreach(var player in spawnedPlayers)
-        {
-            int id = player.Key;
-            GameObject playerObj = player.Value;
-            if (playerObj == null) continue;
+        // Lab 9 (Slide 24): Advance render clock and interpolate remote entities smoothly
+        renderClock.Update(Time.deltaTime);
+        float shownTick = renderClock.ShownTick;
 
-            //position
-            if(playerTargetPosition.TryGetValue(id, out Vector3 targetPos))
-            {
-                playerObj.transform.position = Vector3.Lerp(playerObj.transform.position, targetPos, Time.deltaTime * 20f);
-            }
-            
-            //rotation
-            if(userId != id)
-            {
-                if (playerTargetRotation.TryGetValue(id, out float targetYaw))
-                {
-                    Quaternion targetRot = Quaternion.Euler(0, targetYaw, 0);
-                    playerObj.transform.rotation = Quaternion.Slerp(playerObj.transform.rotation, targetRot, Time.deltaTime * 20f);
-                }
-            }
+        foreach (var obj in FindObjectsByType<NetObject>(FindObjectsSortMode.None))
+        {
+            if (!obj.useInterpolation || obj.interpolation.Count == 0) continue;
+            // Skip local player (handled by Prediction + Reconciliation)
+            if (obj is Player p && p.playerId == userId) continue;
+
+            var (pos, yaw) = obj.interpolation.At(shownTick);
+            obj.transform.position = pos;
+            obj.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
         }
+
+        //smoothly apply transform (done here instead of OnWorldUpdate to avoid jitter)
+        //foreach(var player in spawnedPlayers)
+        //{
+        //    int id = player.Key;
+        //    GameObject playerObj = player.Value;
+        //    if (playerObj == null) continue;
+
+        //    //position
+        //    if(playerTargetPosition.TryGetValue(id, out Vector3 targetPos))
+        //    {
+        //        playerObj.transform.position = Vector3.Lerp(playerObj.transform.position, targetPos, Time.deltaTime * 20f);
+        //    }
+
+        //    //rotation
+        //    if(userId != id)
+        //    {
+        //        if (playerTargetRotation.TryGetValue(id, out float targetYaw))
+        //        {
+        //            Quaternion targetRot = Quaternion.Euler(0, targetYaw, 0);
+        //            playerObj.transform.rotation = Quaternion.Slerp(playerObj.transform.rotation, targetRot, Time.deltaTime * 20f);
+        //        }
+        //    }
+        //}
     }
 
     public void ManagePing()

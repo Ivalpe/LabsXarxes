@@ -59,7 +59,7 @@ public class Connection : MonoBehaviour
     float maxTime = 5f;
 
     readonly List<Socket> m_clients = new List<Socket>(); //TCP Clients
-   // readonly HashSet<EndPoint> m_knownClients = new HashSet<EndPoint>(); //UDP Clients
+                                                          // readonly HashSet<EndPoint> m_knownClients = new HashSet<EndPoint>(); //UDP Clients
 
     public readonly Dictionary<EndPoint, ClientUDPProxy> m_udpProxies = new Dictionary<EndPoint, ClientUDPProxy>();
 
@@ -162,7 +162,7 @@ public class Connection : MonoBehaviour
                 netSim.Update();
             }
 
-                
+
         }
 
         // Check for inactive clients
@@ -216,7 +216,7 @@ public class Connection : MonoBehaviour
         connectionManager = GetComponent<ConnectionManager>();
         serializer = connectionManager.serializer;
 
-        if(connectionType == ConnectionType.UDP) netSim = new NetSimulator(socket);
+        if (connectionType == ConnectionType.UDP) netSim = new NetSimulator(socket);
     }
 
     public void StartNetwork()
@@ -519,9 +519,9 @@ public class Connection : MonoBehaviour
         else chatText = "[" + connectionManager.hostUserName + "]: " + text;
 
         foreach (var user in usersConnected)
-            {
-                SendPacketTCP(serializer.SerializeText(chatText, CommandType.None, index), user.Key);
-            }
+        {
+            SendPacketTCP(serializer.SerializeText(chatText, CommandType.None, index), user.Key);
+        }
 
         connectionManager.gameManager.ReceiveChatMessage(chatText, index);
         //Log(chatText);
@@ -601,7 +601,7 @@ public class Connection : MonoBehaviour
     public void RegisterUDPClient(EndPoint from)
     {
         bool isNew;
-         lock (m_udpProxies) isNew = !m_udpProxies.ContainsKey(from);
+        lock (m_udpProxies) isNew = !m_udpProxies.ContainsKey(from);
         GetOrCreateProxy(from);
 
         if (isNew)
@@ -622,7 +622,7 @@ public class Connection : MonoBehaviour
 
     public void TCPSendToAllClients(byte[] packet)
     {
-        foreach(Socket s in m_clients)
+        foreach (Socket s in m_clients)
         {
             SendPacketTCP(packet, s);
         }

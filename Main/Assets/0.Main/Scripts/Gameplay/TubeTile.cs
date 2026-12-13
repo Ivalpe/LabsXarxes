@@ -32,6 +32,7 @@ public class TubeTile : NetObject
 
     void Awake()
     {
+        useInterpolation = false;
         //so Read isn't called before the material is initialized, cuz then this code would create a second material instance
         mat = GetComponent<Renderer>().material;
         mat.SetColor("_EmissionColor", Color.black);

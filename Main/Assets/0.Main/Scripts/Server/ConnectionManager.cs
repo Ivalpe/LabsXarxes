@@ -37,7 +37,7 @@ public class ConnectionManager : NetworkManager
     public float jumpStr = 1000f;
     public Connection ctpc;
     public Connection cudp;
-
+    float serverTickTimer = 0f;
     public System.Action OnServerPlayersSpawned;
 
     private readonly List<Color> playerColors = new List<Color>
@@ -245,6 +245,34 @@ public class ConnectionManager : NetworkManager
                 DebugLoseGame();
             }
         }
+
+        if (isPlaying)
+        {
+            serverTickTimer += Time.deltaTime;
+            while (serverTickTimer >= GameMovement.tick)
+            {
+                serverTickTimer -= GameMovement.tick;
+
+                // Lab 9 (Slide 10): Apply every queued input in order using shared GameMovement.Move
+                foreach (var entry in playerInfoDic)
+                {
+                    PlayerInfo player = entry.Value;
+                    if (player == null) continue;
+                    if (!spawnedPlayers.TryGetValue(player.id, out GameObject playerObj) || playerObj == null) continue;
+
+                    while (player.pendingInputs.Count > 0)
+                    {
+                        NetInput inp = player.pendingInputs.Dequeue();
+                        player.position = GameMovement.Move(player.position, ref player.velY, inp);
+                        player.rotation = new Vector3(0f, inp.yawRot, 0f);
+                        player.lastProcessedInput = inp.number;
+
+                        playerObj.transform.position = player.position;
+                        playerObj.transform.rotation = Quaternion.Euler(player.rotation);
+                    }
+                }
+            }
+        }
     }
 
     private void OnEnable()
@@ -285,60 +313,12 @@ public class ConnectionManager : NetworkManager
 
     private void FixedUpdate()
     {
+
         if (isPlaying)
         {
 
             float dt = Time.fixedDeltaTime;
-
-             
-            //update for each player
-            foreach(var entry in playerInfoDic)
-            {                
-                PlayerInfo player = entry.Value;
-                if (player == null) continue;
-
-                if (!spawnedPlayers.TryGetValue(player.id, out GameObject playerObj) || playerObj == null) continue;
-                if (!playerObj.TryGetComponent(out Rigidbody rb)) continue;
-                
-                bool isGrounded = IsGrounded(playerObj);
-
-                //calculate move direction
-                Quaternion yawRot = Quaternion.Euler(0, player.input.yawRot, 0);
-                Vector3 moveDir = (yawRot * Vector3.forward * player.input.vertical) +
-                                  (yawRot * Vector3.right * player.input.horizontal);
-
-                Vector3 vel = rb.linearVelocity;
-                vel.x = moveDir.x * speed;
-                vel.z = moveDir.z * speed;
-                //vel.y while not jumping is already computed w physics & gravity
-
-               
-
-                if (player.input.jump && isGrounded)
-                {     
-                    float jumpStr = Mathf.Sqrt(-2 * (Physics.gravity.y * gravityScale) * maxJumpHeight);
-                    rb.AddForce(Vector3.up * jumpStr, ForceMode.VelocityChange); 
-                    //forcemode.force is meant to be added overtime, it would only jump a tiny amount.
-                    //forcemode.velchange, on the contrary, is instantaneous and mass-independent
-                    player.input.jump = false; //consume the jump, like an event
-                    
-                }
-
-                rb.linearVelocity = vel;
-                rb.MoveRotation(Quaternion.Euler(0, player.input.yawRot, 0)); 
-                //rb.freezerotation is set to true so contrary to the position, rb.rotation does need manual setup
-                
-
-                //assign rb position and rotation to playerinfo since it adapted to object collisions
-                player.position = rb.position;
-                player.rotation = rb.rotation.eulerAngles;
-                //player.yVelocity = rb.linearVelocity.y;
-
-                //Debug.Log($"rb.position.y = {rb.position.y}, isGrounded? = {isGrounded}, player.yVelocity = {player.yVelocity} ");
-               
-               
-               
-            }
+          
             switch (doorState)
             {
                 case DoorState.Opening:
@@ -506,8 +486,8 @@ public class ConnectionManager : NetworkManager
             Rigidbody rb = instancePlayer.GetComponent<Rigidbody>();
             if (rb)
             {
-                rb.isKinematic = false; //make them dynamic, the server is the one to apply physics
-                rb.useGravity = true;
+                rb.isKinematic = true; // Lab 9: Deterministic movement handled by GameMovement.Move
+                rb.useGravity = false;
                 rb.constraints = RigidbodyConstraints.FreezeRotation; //will need manual setup in fixedupdate
                 rb.collisionDetectionMode = CollisionDetectionMode.Continuous;
 

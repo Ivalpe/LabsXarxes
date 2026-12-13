@@ -43,6 +43,8 @@ public class Player : NetObject
     Material mat;
 
     public int playerId;
+    public int lastProcessedInput = -1;
+    public float velY = 0f;
     public byte colorIndex;
     public string playerName = "Player";
 
@@ -145,7 +147,8 @@ public class Player : NetObject
     {
         //if (boardScript == null)
         //    boardScript = GameObject.FindAnyObjectByType<PipeControl>();
-        
+
+        if (boardScript == null || boardScript.pipeMap == null) return;
 
         foreach (var p in boardScript.pipeMap)
         {
@@ -220,8 +223,16 @@ public class Player : NetObject
     // Server writes position, rotation, color and name
     public override void Write(BinaryWriter w)
     {
+        if (ConnectionManager.Instance != null && ConnectionManager.Instance.playerInfoDic.TryGetValue(playerId, out PlayerInfo info))
+        {
+            lastProcessedInput = info.lastProcessedInput;
+            velY = info.velY;
+        }
+
         base.Write(w);
         w.Write(playerId);
+        w.Write(velY);
+        w.Write(lastProcessedInput);
         w.Write(colorIndex);
         w.Write(playerName);
     }
@@ -229,8 +240,13 @@ public class Player : NetObject
     // Client reads position, rotation, color and name
     public override void Read(BinaryReader r)
     {
-        base.Read(r);
+        Vector3 serverPos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        float serverYaw = r.ReadSingle();
+
+        //base.Read(r);
         playerId = r.ReadInt32();
+        float serverVelY = r.ReadSingle();
+        lastProcessedInput = r.ReadInt32();
         colorIndex = r.ReadByte();
         playerName = r.ReadString();
 
@@ -264,6 +280,25 @@ public class Player : NetObject
             if (input != null) input.enabled = isMyPlayer;
 
             this.enabled = isMyPlayer;
+
+            if (isMyPlayer)
+            {
+                // Lab 9: Local player uses Prediction + Reconciliation (never interpolated)
+                useInterpolation = false;
+                if (input != null) input.Reconcile(serverPos, serverVelY, lastProcessedInput);
+            }
+            else
+            {
+                // Lab 9: Remote players use Entity Interpolation
+                useInterpolation = true;
+                int tick = ClientNetworkManager.Instance.currentPacketTick;
+                if (interpolation.Count == 0)
+                {
+                    transform.position = serverPos;
+                    transform.rotation = Quaternion.Euler(0f, serverYaw, 0f);
+                }
+                interpolation.Add(tick, serverPos, serverYaw);
+            }
         }
     }
 

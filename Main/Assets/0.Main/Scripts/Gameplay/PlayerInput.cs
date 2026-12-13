@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class PlayerInput : MonoBehaviour
@@ -5,12 +6,18 @@ public class PlayerInput : MonoBehaviour
     [SerializeField] private Transform cameraTransform;
 
     //timer
-    private float interval = 1f / 30f;
+    //private float interval = 1f / 30f;
     private float timer = 0f;
-    bool rotatedTile = false;
+    bool jumpQueued = false;
+    float localVelY = 0f;
 
     //public Collider collider;
     public Rigidbody rb;
+
+    // Lab 9: Client-side prediction & reconciliation
+    int m_nextInput = 0;
+    readonly List<NetInput> m_pending = new List<NetInput>();
+    public int PendingInputs => m_pending.Count;
 
     private void Start()
     {
@@ -25,19 +32,20 @@ public class PlayerInput : MonoBehaviour
 
         if (Input.GetButtonDown("Jump"))
         {
-           
-            SendPlayerInput(true);
+            jumpQueued = true;
+
+            //SendPlayerInput(true);
         }
 
         timer += Time.deltaTime;
-        if (timer >= interval)
+        if (timer >= GameMovement.tick)
         {
             SendPlayerInput(false);
-            timer = 0f;
+            timer -= GameMovement.tick;
         }
         //Vector3 pos = transform.position;
         //Debug.DrawRay(pos, Vector3.down*0.5f, Color.red);
-        
+
 
     }
 
@@ -54,11 +62,28 @@ public class PlayerInput : MonoBehaviour
         if (cameraTransform != null) yawRotation = cameraTransform.eulerAngles.y;
         else yawRotation = transform.eulerAngles.y; //if no camera -> get transform to avoid errors
 
+
+        NetInput input = new NetInput
+        {
+            number = m_nextInput++,
+            horizontal = horizontal,
+            vertical = vertical,
+            yawRot = yawRotation,
+            jump = jumpQueued
+        };
+        jumpQueued = false;
+
         // if client
         if (ClientNetworkManager.Instance != null)
         {
+            m_pending.Add(input);
+
+            //predict
+            transform.position = GameMovement.Move(transform.position, ref localVelY, input);
+            transform.rotation = Quaternion.Euler(0f, yawRotation, 0f);
+
             byte[] payload = ClientNetworkManager.Instance.serializer.SerializeInputPayload(
-                ClientNetworkManager.Instance.userId, horizontal, vertical, yawRotation, sendJump
+            ClientNetworkManager.Instance.userId, input.number, input.horizontal, input.vertical, input.yawRot, input.jump
             );
             ClientNetworkManager.Instance.UDPconnection.inputChannel.Send(payload);
 
@@ -73,11 +98,28 @@ public class PlayerInput : MonoBehaviour
             var server = ConnectionManager.Instance;
             if (server.playerInfoDic.TryGetValue(server.hostPlayerId, out PlayerInfo hostPlayer))
             {
-                hostPlayer.SetInput(horizontal, vertical, yawRotation, sendJump);
+                //hostPlayer.SetInput(horizontal, vertical, yawRotation, sendJump);
+                hostPlayer.EnqueueInput(input);
+
             }
         }
 
-        sendJump = false;
+       // sendJump = false;
 
+    }
+
+    public void Reconcile(Vector3 serverPosition, float serverVelY, int lastProcessedInput)
+    {
+        m_pending.RemoveAll(i => i.number <= lastProcessedInput);
+
+        Vector3 pos = serverPosition;
+        float vy = serverVelY;
+        foreach (NetInput input in m_pending)
+        {
+            pos = GameMovement.Move(pos, ref vy, input);
+        }
+
+        transform.position = pos;
+        localVelY = vy;
     }
 }

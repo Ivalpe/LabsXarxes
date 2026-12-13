@@ -48,11 +48,12 @@ public class MainSerializer : MonoBehaviour
 
     public abstract class BaseSerializer
     {
-        public byte[] SerializeInputPayload(int id, float hor, float ver, float yaw, bool jump)
+        public byte[] SerializeInputPayload(int id, int inputNumber, float hor, float ver, float yaw, bool jump)
         {
             MemoryStream stream = new MemoryStream();
             BinaryWriter writer = new BinaryWriter(stream);
             writer.Write(id);
+            writer.Write(inputNumber);
             writer.Write(hor);
             writer.Write(ver);
             writer.Write(yaw);
@@ -456,6 +457,7 @@ public class MainSerializer : MonoBehaviour
         public void HandleInput(BinaryReader reader)
         { 
             int id = reader.ReadInt32();
+            int inputNumber = reader.ReadInt32();
             float hor = reader.ReadSingle();
             float ver = reader.ReadSingle();
             float yaw = reader.ReadSingle();
@@ -466,7 +468,15 @@ public class MainSerializer : MonoBehaviour
 
             if (networkManager.playerInfoDic.TryGetValue(id, out PlayerInfo player))
             {
-                player.SetInput(hor, ver, yaw, jump /*grounded*/);
+                //player.SetInput(hor, ver, yaw, jump /*grounded*/);
+                player.EnqueueInput(new NetInput
+                {
+                    number = inputNumber,
+                    horizontal = hor,
+                    vertical = ver,
+                    yawRot = yaw,
+                    jump = jump
+                });
             }
         }
 

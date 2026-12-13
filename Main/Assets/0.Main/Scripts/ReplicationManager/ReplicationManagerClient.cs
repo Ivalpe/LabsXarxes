@@ -30,6 +30,11 @@ public class ReplicationManagerClient : MonoBehaviour
         int sequence = reader.ReadInt32();
         if (sequence <= m_lastSequence) return;
 
+        if (ClientNetworkManager.Instance != null)
+        {
+            ClientNetworkManager.Instance.currentPacketTick = sequence;
+            ClientNetworkManager.Instance.renderClock.OnPacket(sequence);
+        }
         // Read how many objects are in the packet
         int count = reader.ReadInt32();
 
