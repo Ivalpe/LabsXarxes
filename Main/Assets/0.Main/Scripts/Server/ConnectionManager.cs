@@ -16,7 +16,7 @@ public class ConnectionManager : NetworkManager
     public static ConnectionManager Instance { get; private set; }
 
     [SerializeField] GameObject playerPrefab;
-
+    public Transform[] spwanPoints;
     //float fadeProgress = 0.0f;
 
     //host player info
@@ -476,11 +476,22 @@ public class ConnectionManager : NetworkManager
             MarkUpdateAll(b.id);
         }
 
+
         List<PlayerInfo> playersToSpawn = new List<PlayerInfo>(playerInfoDic.Values);
+
 
         foreach (var player in playersToSpawn)
         {
+            if (SpawnManager.Instance != null)
+            {
+                player.position = SpawnManager.Instance.GetSpawnPosition(player.id);
+                player.rotation = SpawnManager.Instance.GetSpawnRotation(player.id);
+            }
+
+
             Quaternion rotation = Quaternion.Euler(player.rotation);
+
+
             GameObject instancePlayer = Instantiate(playerPrefab, player.position, rotation);
 
             //Text name
