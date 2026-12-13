@@ -43,7 +43,9 @@ namespace Lab8
         int m_nextId, m_lastWritten;
         int m_nextExpected;                                         // the receiver's side, TODO 6
 
+        readonly byte m_typeByte;
         public ReliableChannel(MsgType type) { m_type = type; }
+        public ReliableChannel(byte type) { m_typeByte = type; }
 
         // For your debug overlay and the test scene.
         public int Unacked { get { return m_unacked.Count; } }
@@ -59,7 +61,7 @@ namespace Lab8
             int count = Math.Min(m_unacked.Count, 32);              // under 1200 bytes, Lab 7 slide 17
             MemoryStream stream = new MemoryStream();
             BinaryWriter writer = new BinaryWriter(stream);
-            writer.Write((byte)m_type);
+            writer.Write(m_typeByte);
             writer.Write(count);
             for (int i = 0; i < count; i++)                         // oldest first
             {

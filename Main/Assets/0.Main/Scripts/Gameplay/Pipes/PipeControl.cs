@@ -237,7 +237,8 @@ public class PipeControl : MonoBehaviour
                         t.tileGO.GetComponent<Renderer>().material.SetTexture("_MainTex", correctTex);
                         t.correct = true;
                         
-                        if (connectionManager) connectionManager.replicationServer.MarkUpdate(t.tileGO.GetComponent<NetObject>().id);
+                        if (connectionManager) connectionManager.MarkUpdateAll(t.tileGO.GetComponent<NetObject>().id);
+
                     }
 
                     solved = true; //connectionManager.DebugWinGame();

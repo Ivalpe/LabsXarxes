@@ -42,6 +42,7 @@ public class Player : NetObject
     GameObject grabbedChip = null;
     Material mat;
 
+    public int playerId;
     public byte colorIndex;
     public string playerName = "Player";
 
@@ -82,7 +83,7 @@ public class Player : NetObject
         Ray ray = playerCam.ScreenPointToRay(screenPos);
         paw.parent.SetPositionAndRotation(ray.origin + ray.direction.normalized, playerCam.transform.rotation);
 
-        Debug.Log("screenPos: " + screenPos);
+        //Debug.Log("screenPos: " + screenPos);
         //Debug.Log("paw position: " + paw.parent.transform.position);
         if (nearBoard)
         {
@@ -220,6 +221,7 @@ public class Player : NetObject
     public override void Write(BinaryWriter w)
     {
         base.Write(w);
+        w.Write(playerId);
         w.Write(colorIndex);
         w.Write(playerName);
     }
@@ -228,6 +230,7 @@ public class Player : NetObject
     public override void Read(BinaryReader r)
     {
         base.Read(r);
+        playerId = r.ReadInt32();
         colorIndex = r.ReadByte();
         playerName = r.ReadString();
 
@@ -244,8 +247,12 @@ public class Player : NetObject
 
         if (ClientNetworkManager.Instance != null)
         {
-            // Check if this player is the local client (comparing names)
-            bool isMyPlayer = (playerName == ClientNetworkManager.Instance.userName);
+            // Lab 8/9: Identify local player by unique userId instead of name
+            bool isMyPlayer = (playerId == ClientNetworkManager.Instance.userId);
+            ClientNetworkManager.Instance.spawnedPlayers[playerId] = this.gameObject;
+
+            //// Check if this player is the local client (comparing names)
+            //bool isMyPlayer = (playerName == ClientNetworkManager.Instance.userName);
 
             Rigidbody rb = GetComponent<Rigidbody>();
             if (rb != null) rb.isKinematic = true; // Server handles physics

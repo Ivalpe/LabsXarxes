@@ -22,8 +22,12 @@ public class ReplicationManagerServer
     readonly Dictionary<int, ReplicationAction> m_pending = new Dictionary<int, ReplicationAction>();
 
     // Lists to repeat Create and Destroy for 1 second
-    Dictionary<int, ReplicationAction> m_repeatAction = new Dictionary<int, ReplicationAction>();
-    Dictionary<int, float> m_repeatUntil = new Dictionary<int, float>();
+    //Dictionary<int, ReplicationAction> m_repeatAction = new Dictionary<int, ReplicationAction>();
+    //Dictionary<int, float> m_repeatUntil = new Dictionary<int, float>();
+
+    readonly Dictionary<int, List<(int id, ReplicationAction action)>> m_carried = new Dictionary<int, List<(int, ReplicationAction)>>();
+    List<(int id, ReplicationAction action)> m_written = new List<(int, ReplicationAction)>();
+
 
     // Packet number to ignore old packets
     int m_sequence;
@@ -37,16 +41,16 @@ public class ReplicationManagerServer
     public void MarkCreate(int id)
     {
         m_pending[id] = ReplicationAction.Create;
-        m_repeatAction[id] = ReplicationAction.Create;
-        m_repeatUntil[id] = Time.time + 1f;
+        //m_repeatAction[id] = ReplicationAction.Create;
+        //m_repeatUntil[id] = Time.time + 1f;
     }
 
     // Add Destroy and repeat it for 1 second
     public void MarkDestroy(int id)
     {
         m_pending[id] = ReplicationAction.Destroy;
-        m_repeatAction[id] = ReplicationAction.Destroy;
-        m_repeatUntil[id] = Time.time + 1f;
+        //m_repeatAction[id] = ReplicationAction.Destroy;
+        //m_repeatUntil[id] = Time.time + 1f;
     }
 
     // Add Update if there is no Create or Destroy
@@ -59,21 +63,22 @@ public class ReplicationManagerServer
     // Make the packet with all changes
     public byte[] WritePacket()
     {
-        // Check objects in the 1 second repeat time
-        List<int> repeatIds = new List<int>(m_repeatAction.Keys);
 
-        foreach (int id in repeatIds)
-        {
-            if (Time.time > m_repeatUntil[id]) // 1 second passed, stop repeat
-            {
-                m_repeatUntil.Remove(id);
-                m_repeatAction.Remove(id);
-            }
-            else
-            {
-                m_pending[id] = m_repeatAction[id]; // Still in 1 second, send again
-            }
-        }
+        //// Check objects in the 1 second repeat time
+        //List<int> repeatIds = new List<int>(m_repeatAction.Keys);
+
+        //foreach (int id in repeatIds)
+        //{
+        //    if (Time.time > m_repeatUntil[id]) // 1 second passed, stop repeat
+        //    {
+        //        m_repeatUntil.Remove(id);
+        //        m_repeatAction.Remove(id);
+        //    }
+        //    else
+        //    {
+        //        m_pending[id] = m_repeatAction[id]; // Still in 1 second, send again
+        //    }
+        //}
 
         MemoryStream stream = new MemoryStream();
         BinaryWriter writer = new BinaryWriter(stream);
@@ -88,6 +93,7 @@ public class ReplicationManagerServer
         {
             writer.Write(entry.Key);         // Object ID
             writer.Write((byte)entry.Value); // Action: Create, Update or Destroy
+            m_written.Add((entry.Key, entry.Value));
 
             if (entry.Value == ReplicationAction.Destroy) continue; // Destroy needs no more data
 
@@ -103,5 +109,32 @@ public class ReplicationManagerServer
         // Clear list for the next turn
         m_pending.Clear();
         return stream.ToArray();
+    }
+
+    public void OnSent(int packet)
+    {
+        m_carried[packet] = m_written;
+    }
+
+    public void HandleDeliverySuccess(int packet)
+    {
+        m_carried.Remove(packet);
+    }
+
+    public void HandleDeliveryFailure(int packet)
+    {
+        if (!m_carried.Remove(packet, out var carried)) return;
+
+        foreach ((int id, ReplicationAction action) in carried)
+        {
+            if (action == ReplicationAction.Destroy)
+                MarkDestroy(id);
+            else if (m_linking.Find(id) == null)
+                continue; // No reecrear eviatr fantsma
+            else if (action == ReplicationAction.Create)
+                MarkCreate(id);
+            else
+                MarkUpdate(id);
+        }
     }
 }

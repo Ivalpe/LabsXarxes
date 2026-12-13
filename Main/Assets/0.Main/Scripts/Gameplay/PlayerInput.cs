@@ -57,11 +57,16 @@ public class PlayerInput : MonoBehaviour
         // if client
         if (ClientNetworkManager.Instance != null)
         {
-            byte[] packet = ClientNetworkManager.Instance.serializer.SerializePlayerInput(
+            byte[] payload = ClientNetworkManager.Instance.serializer.SerializeInputPayload(
                 ClientNetworkManager.Instance.userId, horizontal, vertical, yawRotation, sendJump
             );
-            //via udp
-            ClientNetworkManager.Instance.UDPconnection.SendPacket(packet);
+            ClientNetworkManager.Instance.UDPconnection.inputChannel.Send(payload);
+
+            //byte[] packet = ClientNetworkManager.Instance.serializer.SerializePlayerInput(
+            //    ClientNetworkManager.Instance.userId, horizontal, vertical, yawRotation, sendJump
+            //);
+            ////via udp
+            //ClientNetworkManager.Instance.UDPconnection.SendPacket(packet);
         }
         else if (ConnectionManager.Instance != null) // if server
         {

@@ -1,12 +1,33 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using UnityEngine;
 using static MainSerializer;
+
+// Añade esta clase dentro o encima de Connection.cs:
+public class ClientUDPProxy
+{
+    public EndPoint endPoint;
+    public Lab8.DeliveryNotificationManager delivery;
+    public ReplicationManagerServer replication;
+    public Lab8.ReliableChannel inputChannel;
+
+    public ClientUDPProxy(EndPoint ep, LinkingContext linking)
+    {
+        endPoint = ep;
+        delivery = new Lab8.DeliveryNotificationManager();
+        replication = new ReplicationManagerServer(linking);
+        inputChannel = new Lab8.ReliableChannel((byte)MainSerializer.MsgType.ReliableInput);
+
+        delivery.onDeliverySuccess += replication.HandleDeliverySuccess;
+        delivery.onDeliveryFailure += replication.HandleDeliveryFailure;
+    }
+}
 
 public class Connection : MonoBehaviour
 {
@@ -38,7 +59,10 @@ public class Connection : MonoBehaviour
     float maxTime = 5f;
 
     readonly List<Socket> m_clients = new List<Socket>(); //TCP Clients
-    readonly HashSet<EndPoint> m_knownClients = new HashSet<EndPoint>(); //UDP Clients
+   // readonly HashSet<EndPoint> m_knownClients = new HashSet<EndPoint>(); //UDP Clients
+
+    public readonly Dictionary<EndPoint, ClientUDPProxy> m_udpProxies = new Dictionary<EndPoint, ClientUDPProxy>();
+
 
     readonly List<Thread> m_threads = new List<Thread>();
     readonly ConcurrentQueue<PacketUDP> m_inboxUDP = new ConcurrentQueue<PacketUDP>();
@@ -71,7 +95,7 @@ public class Connection : MonoBehaviour
 
 
     public bool IsRunning { get { return m_running; } }
-    public int ClientCount { get { lock (m_knownClients) return m_knownClients.Count; } }
+    public int ClientCount { get { lock (m_udpProxies) return m_udpProxies.Count; } }
     public void SetPort(int p)
     {
         port = p;
@@ -82,9 +106,31 @@ public class Connection : MonoBehaviour
         connectionType = ct;
     }
 
-    public HashSet<EndPoint> GetUDPClients()
+    //public HashSet<EndPoint> GetUDPClients()
+    //{
+    //    return m_knownClients;
+    //}
+
+    public Dictionary<EndPoint, ClientUDPProxy>.KeyCollection GetUDPClients()
     {
-        return m_knownClients;
+        return m_udpProxies.Keys;
+    }
+
+
+    public ClientUDPProxy GetOrCreateProxy(EndPoint ep)
+    {
+        lock (m_udpProxies)
+        {
+            if (!m_udpProxies.TryGetValue(ep, out var proxy))
+            {
+                proxy = new ClientUDPProxy(ep, connectionManager.linkingContext);
+                // Si ya hay objetos creados en la escena, márcalos para este cliente
+                foreach (int id in connectionManager.linkingContext.Ids)
+                    proxy.replication.MarkCreate(id);
+                m_udpProxies[ep] = proxy;
+            }
+            return proxy;
+        }
     }
 
     void Update()
@@ -100,6 +146,12 @@ public class Connection : MonoBehaviour
             PacketUDP packet;
             while (m_inboxUDP.TryDequeue(out packet))
                 OnPacketReceivedUDP(packet.data, packet.from);
+
+
+            foreach (var proxy in m_udpProxies.Values)
+            {
+                proxy.delivery.ProcessTimedOutPackets();
+            }
 
             if (netSim != null)
             {
@@ -134,7 +186,7 @@ public class Connection : MonoBehaviour
             {
                 //remove disconnected clients from lists
                 udpPings.Remove(user);
-                lock (m_knownClients) m_knownClients.Remove(user);
+                lock (m_udpProxies) m_udpProxies.Remove(user);
 
                 //GameManager gm = FindAnyObjectByType<GameManager>();
 
@@ -203,7 +255,7 @@ public class Connection : MonoBehaviour
 
             // PlayerInfo //He comentado esto
 
-            lock (m_knownClients) m_knownClients.Clear();
+            lock (m_udpProxies) m_udpProxies.Clear();
             udpPings.Clear();
 
             Thread[] threads;
@@ -516,19 +568,41 @@ public class Connection : MonoBehaviour
 
     void OnPacketReceivedUDP(byte[] data, EndPoint from)
     {
-        //if communication is received --> reset ping timer (and add it to pings list, if first packet received)
+        // Lab 8: Reset ping timer and get/create the client's UDP proxy
         udpPings[from] = 0f;
+        var proxy = GetOrCreateProxy(from);
 
-        serializer.Deserialize(data, null, from);
+        // Lab 8: Read sequence number and ACKs header before payload
+        BinaryReader reader = new BinaryReader(new MemoryStream(data));
+        if (!proxy.delivery.ProcessSequenceNumber(reader)) return; // Drop old packet
+        proxy.delivery.ProcessAcks(reader);
+
+        // Lab 8: Pass remaining bytes to serializer
+        byte[] remaining = reader.ReadBytes((int)(reader.BaseStream.Length - reader.BaseStream.Position));
+        if (remaining.Length > 0)
+            serializer.Deserialize(remaining, null, from);
+
+        //if communication is received --> reset ping timer (and add it to pings list, if first packet received)
+        //udpPings[from] = 0f;
+
+        //serializer.Deserialize(data, null, from);
     }
 
+    // Lab 8: Read reliable input channel messages in order
+    public void HandleReliableInput(EndPoint from, BinaryReader reader)
+    {
+        var proxy = GetOrCreateProxy(from);
+        proxy.inputChannel.ReadPacket(reader, inputBytes =>
+        {
+            BinaryReader r = new BinaryReader(new MemoryStream(inputBytes));
+            ((ServerSerializer)serializer).HandleInput(r);
+        });
+    }
     public void RegisterUDPClient(EndPoint from)
     {
         bool isNew;
-        lock (m_knownClients)
-        {
-            isNew = m_knownClients.Add(from);
-        }
+         lock (m_udpProxies) isNew = !m_udpProxies.ContainsKey(from);
+        GetOrCreateProxy(from);
 
         if (isNew)
         {
@@ -540,7 +614,7 @@ public class Connection : MonoBehaviour
     }
     public void UDPSendToAllClients(byte[] packet)
     {
-        foreach (var user in m_knownClients)
+        foreach (var user in m_udpProxies.Keys)
         {
             SendPacketUDP(packet, user);
         }
@@ -566,7 +640,7 @@ public class Connection : MonoBehaviour
         //get player list (for spawning prefabs)
         List<PlayerInfo> list = new List<PlayerInfo>(connectionManager.playerInfoDic.Values);
 
-        foreach (var user in m_knownClients)
+        foreach (var user in m_udpProxies.Keys)
         {
             SendPacketUDP(serializer.SerializeWorldPos(list, true), user);
         }
@@ -595,16 +669,27 @@ public class Connection : MonoBehaviour
         catch (SocketException e) { Log("[SERVER] Send failed: " + e.SocketErrorCode); }
         catch (ObjectDisposedException) { }
     }
-    public void SendPacketUDP(byte[] payload, EndPoint to)
+    // Lab 8: Write sequence number and pending ACKs header, then return the sequence ID
+    public int SendPacketUDP(byte[] payload, EndPoint to)
     {
-        if (socket == null || to == null || payload == null) return;
+        if (socket == null || to == null || payload == null) return -1;
+
+        var proxy = GetOrCreateProxy(to);
+        MemoryStream stream = new MemoryStream();
+        BinaryWriter writer = new BinaryWriter(stream);
+        int seq = proxy.delivery.WriteSequenceNumber(writer);
+        proxy.delivery.WritePendingAcks(writer);
+        writer.Write(payload);
 
         try
         {
-            SendRawUDP(socket, payload, to);                               // TODO 2
+            SendRawUDP(socket, stream.ToArray(), to);                               // TODO 2
+            return seq;
         }
         catch (SocketException e) { Log("[SERVER] Send failed: " + e.SocketErrorCode); }
         catch (ObjectDisposedException) { }
+        return -1;
+
     }
     public void Log(string message)
     {

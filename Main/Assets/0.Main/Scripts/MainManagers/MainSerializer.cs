@@ -20,7 +20,9 @@ public class MainSerializer : MonoBehaviour
         CubeRot = 6,
         BoardState = 7,
         BoardChange = 8,
-        Replication = 9
+        Replication = 9,
+        ReliableInput = 10,
+        ReliableEvents = 11
     }
 
     //types of commands
@@ -42,9 +44,21 @@ public class MainSerializer : MonoBehaviour
         SolvedBoard = 13
     }
 
+   
 
     public abstract class BaseSerializer
     {
+        public byte[] SerializeInputPayload(int id, float hor, float ver, float yaw, bool jump)
+        {
+            MemoryStream stream = new MemoryStream();
+            BinaryWriter writer = new BinaryWriter(stream);
+            writer.Write(id);
+            writer.Write(hor);
+            writer.Write(ver);
+            writer.Write(yaw);
+            writer.Write(jump);
+            return stream.ToArray();
+        }
         //SERIALIZERS
         //for chat messages + commands with string variables
         public byte[] SerializeText(string text, CommandType command = CommandType.None, byte colorIndex = 0)
@@ -276,6 +290,8 @@ public class MainSerializer : MonoBehaviour
 
             switch (type)
             {
+                case MsgType.Ping:
+                    break;
                 case MsgType.Command:
                     //get command type first to handle it correctly
                     CommandType command = (CommandType)reader.ReadByte();
@@ -427,7 +443,10 @@ public class MainSerializer : MonoBehaviour
                 case MsgType.BoardChange: //stays because client tells server which tile to update
                     networkManager.UpdateBoard(reader);
                     break;
-                    
+                case MsgType.ReliableInput:
+                    if (UDPfrom != null)
+                        networkManager.cudp.HandleReliableInput(UDPfrom, reader);
+                    break;
                 default:
                     networkManager.Log("[ERROR] Received unknown message type.");
                     break;

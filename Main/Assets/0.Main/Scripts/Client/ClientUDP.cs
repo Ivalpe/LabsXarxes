@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -30,9 +31,15 @@ public class ClientUDP : MonoBehaviour
 
     readonly HashSet<int> m_warned = new HashSet<int>();
     volatile bool m_running;
+    volatile bool m_justStarted;
 
     NetSimulator netSim;
 
+    public Lab8.DeliveryNotificationManager deliveryManager = new Lab8.DeliveryNotificationManager();
+    public Lab8.ReliableChannel inputChannel = new Lab8.ReliableChannel((byte)MainSerializer.MsgType.ReliableInput);
+
+    float tickTimer = 0f;
+    const float tickInterval = 0.05f;
     public bool IsRunning { get { return m_running; } }
 
     void Awake()
@@ -40,6 +47,9 @@ public class ClientUDP : MonoBehaviour
         Application.runInBackground = true;
         networkManager = GetComponent<ClientNetworkManager>();
         netSim = new NetSimulator(m_socket);
+
+        deliveryManager.onDeliverySuccess += inputChannel.HandleDeliverySuccess;
+        deliveryManager.onDeliveryFailure += inputChannel.HandleDeliveryFailure;
     }
 
     public void StartNetwork(string ip, string name, int portToUse)
@@ -70,9 +80,37 @@ public class ClientUDP : MonoBehaviour
 
     void Update()
     {
+        if (m_justStarted)
+        {
+            m_justStarted = false;
+            OnStarted();
+        }
+
         byte[] data;
         while (m_inbox.TryDequeue(out data))
             OnPacketReceived(data);
+
+        deliveryManager.ProcessTimedOutPackets();
+
+        if (m_running && m_serverEndPoint != null)
+        {
+            tickTimer += Time.deltaTime;
+            if (tickTimer >= tickInterval)
+            {
+                tickTimer = 0f;
+                byte[] inputPkt = inputChannel.WritePacket();
+                if (inputPkt != null)
+                {
+                    int seq = SendPacket(inputPkt);
+                    if (seq >= 0) inputChannel.OnSent(seq);
+                }
+                else
+                {
+                    // Paquete vacío (Ping) para transportar los ACKs pendientes (Slide 22)
+                    SendPacket(networkManager.serializer.SerializeTypes(true));
+                }
+            }
+        }
 
         if (netSim != null)
         {
@@ -95,21 +133,29 @@ public class ClientUDP : MonoBehaviour
         if (m_serverEndPoint == null) { WarnTodo(2, "ServerEndPoint() returned null"); return; }
 
         Log("[CLIENT] Ready, server is " + m_serverEndPoint);
-
-        OnStarted();                                                                 // TODO 3
+        m_justStarted = true;
+        //OnStarted();                                                                 // TODO 3
         ReceiveLoop();
     }
 
-    public void SendPacket(byte[] payload)
+    public int SendPacket(byte[] payload)
     {
-        if (m_socket == null || m_serverEndPoint == null || payload == null) return;
+        if (m_socket == null || m_serverEndPoint == null || payload == null) return -1;
+
+        MemoryStream stream = new MemoryStream();
+        BinaryWriter writer = new BinaryWriter(stream);
+        int sequence = deliveryManager.WriteSequenceNumber(writer);
+        deliveryManager.WritePendingAcks(writer);
+        writer.Write(payload);
 
         try
         {
-            SendRaw(m_socket, payload, m_serverEndPoint);                 // TODO 4
+            SendRaw(m_socket, stream.ToArray(), m_serverEndPoint);                 // TODO 4
+            return sequence;
         }
         catch (SocketException e) { Log("[CLIENT] Send failed: " + e.SocketErrorCode); }
         catch (ObjectDisposedException) { }
+        return -1;
     }
 
     public void SendString(string text)
@@ -155,7 +201,15 @@ public class ClientUDP : MonoBehaviour
 
     void OnPacketReceived(byte[] data)
     {
-        networkManager.serializer.Deserialize(data);
+        //networkManager.serializer.Deserialize(data);
+        BinaryReader reader = new BinaryReader(new MemoryStream(data));
+        if (!deliveryManager.ProcessSequenceNumber(reader)) return; // Paquete viejo, descartar
+        deliveryManager.ProcessAcks(reader);
+
+        // Extraer el resto del paquete para el serializador
+        byte[] remaining = reader.ReadBytes((int)(reader.BaseStream.Length - reader.BaseStream.Position));
+        if (remaining.Length > 0)
+            networkManager.serializer.Deserialize(remaining);
     }
 
     void StartThread(ThreadStart work)
@@ -193,7 +247,9 @@ public class ClientUDP : MonoBehaviour
     //  Careful with the socket type and the protocol: datagrams, not streams.
     Socket StartClient()
     {
-        return new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        Socket s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        s.Bind(new IPEndPoint(IPAddress.Any, 0));
+        return s;
     }
 
     // --------------------------------------------------------------------------------- TODO 2 ---

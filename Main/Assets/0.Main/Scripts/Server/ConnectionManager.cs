@@ -99,6 +99,29 @@ public class ConnectionManager : NetworkManager
     public float doorOpening = 0.0f;
     private float StateTimer = 0.0f;
 
+    // Lab 8: Mark object creation for every connected UDP client proxy
+    public void MarkCreateAll(int id)
+    {
+        if (cudp == null) return;
+        foreach (var p in cudp.m_udpProxies.Values)
+            p.replication.MarkCreate(id);
+    }
+
+    // Lab 8: Mark object update for every connected UDP client proxy
+    public void MarkUpdateAll(int id)
+    {
+        if (cudp == null) return;
+        foreach (var p in cudp.m_udpProxies.Values)
+            p.replication.MarkUpdate(id);
+    }
+
+    // Lab 8: Mark object destriy for every connected UDP client proxy
+    public void MarkDestroyAll(int id)
+    {
+        if (cudp == null) return;
+        foreach (var p in cudp.m_udpProxies.Values)
+            p.replication.MarkDestroy(id);
+    }
     public override void InstantiateConnection(string name, string ip = null)
     {
         hostUserName = name;
@@ -243,6 +266,8 @@ public class ConnectionManager : NetworkManager
         if (p.tileGO != null && p.tileGO.TryGetComponent<TubeTile>(out TubeTile tileScript))
         {
             tileScript.StartRotation(p, replicationServer); //rotates on server
+            // Notify all client proxies about the tile update
+            MarkUpdateAll(tileScript.id);
         }
 
         if (!boardScript)
@@ -366,14 +391,27 @@ public class ConnectionManager : NetworkManager
 
 
             // Mark all objects to update
-            foreach (int id in linkingContext.Ids)
-            {
-                
-                replicationServer.MarkUpdate(id);
-            }
+            //foreach (int id in linkingContext.Ids)
+            //{
+
+            //    replicationServer.MarkUpdate(id);
+            //}
             // Make the packet and send it by UDP
-            byte[] repPacket = replicationServer.WritePacket();
-            cudp.UDPSendToAllClients(repPacket);
+            //byte[] repPacket = replicationServer.WritePacket();
+            //cudp.UDPSendToAllClients(repPacket);
+
+            // Lab 8: Build and send a custom replication packet for each client proxy
+            foreach (var proxy in cudp.m_udpProxies.Values)
+            {
+                foreach (int id in linkingContext.Ids)
+                    proxy.replication.MarkUpdate(id);
+
+                byte[] repPacket = proxy.replication.WritePacket();
+                int seq = cudp.SendPacketUDP(repPacket, proxy.endPoint);
+                if (seq >= 0) proxy.replication.OnSent(seq);
+            }
+
+
 
         }
     }
@@ -402,7 +440,8 @@ public class ConnectionManager : NetworkManager
         {
             door.id = linkingContext.Register(door.gameObject);
             door.type = 1;
-            replicationServer.MarkCreate(door.id);
+            //replicationServer.MarkCreate(door.id);
+            MarkCreateAll(door.id);
 
         }
 
@@ -412,7 +451,8 @@ public class ConnectionManager : NetworkManager
         {
             endGameUI.id = linkingContext.Register(endGameUI.gameObject);
             endGameUI.type = 4;
-            replicationServer.MarkCreate(endGameUI.id);
+            //replicationServer.MarkCreate(endGameUI.id);
+            MarkCreateAll(endGameUI.id);
         }
         
         SpeechBubble[] speechBubbles = FindObjectsByType<SpeechBubble>(FindObjectsSortMode.None);
@@ -432,7 +472,8 @@ public class ConnectionManager : NetworkManager
             b.memeIndex = rand;
             //b.SetCatMeme(b.memeIndex); //setting in server
             usedIndices.Add(rand);
-            replicationServer.MarkUpdate(b.id);
+            //replicationServer.MarkUpdate(b.id);
+            MarkUpdateAll(b.id);
         }
 
         List<PlayerInfo> playersToSpawn = new List<PlayerInfo>(playerInfoDic.Values);
@@ -478,9 +519,11 @@ public class ConnectionManager : NetworkManager
 
                 playerScript.id = linkingContext.Register(instancePlayer);
                 playerScript.type = 0;
+                playerScript.playerId = player.id;
                 playerScript.colorIndex = player.colorIndex;
                 playerScript.playerName = player.playerName;
-                replicationServer.MarkCreate(playerScript.id);
+                //replicationServer.MarkCreate(playerScript.id);
+                MarkCreateAll(playerScript.id);
             }
 
             //add to dictionary
@@ -646,7 +689,8 @@ public class ConnectionManager : NetworkManager
                         
                     }
                     tileScript.id = linkingContext.Register(p.tileGO); // REGISTER TILE
-                    replicationServer.MarkCreate(tileScript.id); // repeats entry for 1s so it ensures it is created
+                    MarkCreateAll(tileScript.id);
+                    //replicationServer.MarkCreate(tileScript.id); // repeats entry for 1s so it ensures it is created
                     //Objects are created only in ReadPacket, on a client, and only when m_linking.Find(id) returns nothing.
 
                 }
@@ -711,6 +755,7 @@ public class ConnectionManager : NetworkManager
         if (p.tileGO.TryGetComponent<TubeTile>(out TubeTile tileScript))
         {
             tileScript.StartRotation(p, replicationServer); // increments rotIndex and calls MarkUpdate()
+            MarkUpdateAll(tileScript.id);
         }
 
         TryDropItem(boardScript, p.tileGO);
@@ -731,9 +776,10 @@ public class ConnectionManager : NetworkManager
             int dropID = linkingContext.Register(dropItem);
             if (dropItem.TryGetComponent(out Microchip chip)) chip.id = dropID;
 
-          
 
-            replicationServer.MarkCreate(dropID);
+            MarkCreateAll(dropID);
+
+            //replicationServer.MarkCreate(dropID);
             if (dropItem)
             {
                 Rigidbody rb = dropItem.GetComponent<Rigidbody>();

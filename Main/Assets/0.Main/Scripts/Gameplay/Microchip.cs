@@ -64,7 +64,10 @@ public class Microchip : NetObject
     {
         if (server != null && id != 0)
         {
-            server.replicationServer.MarkDestroy(id);
+            //server.replicationServer.MarkDestroy(id);
+            //server.linkingContext.Unregister(id);
+            // Lab 8: Mark destruction for every connected UDP client proxy
+            server.MarkDestroyAll(id);
             server.linkingContext.Unregister(id);
         }
     }

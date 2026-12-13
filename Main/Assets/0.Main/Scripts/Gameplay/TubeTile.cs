@@ -128,7 +128,11 @@ public class TubeTile : NetObject
 
         if (replServer != null)
         {
-            replServer.MarkUpdate(id);
+            //replServer.MarkUpdate(id);
+            // Lab 8: Notify all connected UDP client proxies about the tile update
+            if (ConnectionManager.Instance != null)
+                ConnectionManager.Instance.MarkUpdateAll(id);
+
             pipeControl.VictoryCheck();
         }
 

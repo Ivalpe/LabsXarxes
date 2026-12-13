@@ -69,7 +69,7 @@ namespace Lab8
             int sequence = m_nextOutgoingSequence++;
             writer.Write(sequence);
             dispatched++;
-            m_inFlight.Add((sequence, Time.time));
+            m_inFlight.Add((sequence, clock()));
             return sequence;
         }
 
@@ -154,7 +154,7 @@ namespace Lab8
         //  Test scene when it works:  (i) ack later than 0.5 s, failure once, success never
         public void ProcessTimedOutPackets()
         {
-            while (m_inFlight.Count > 0 && Time.time - m_inFlight[0].timeDispatched > timeout)
+            while (m_inFlight.Count > 0 && clock() - m_inFlight[0].timeDispatched > timeout)
             {
                 int sequence = m_inFlight[0].sequence;
                 m_inFlight.RemoveAt(0);
