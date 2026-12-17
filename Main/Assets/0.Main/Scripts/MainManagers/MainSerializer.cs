@@ -1,4 +1,4 @@
-using System;
+ï»¿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -10,8 +10,8 @@ using System.Threading;
 public class MainSerializer : MonoBehaviour
 {
     //types of messages
-    public enum MsgType : byte 
-    { 
+    public enum MsgType : byte
+    {
         Ping = 1,
         Command = 2,
         Text = 3,
@@ -44,11 +44,11 @@ public class MainSerializer : MonoBehaviour
         SolvedBoard = 13
     }
 
-   
+
 
     public abstract class BaseSerializer
     {
-        public byte[] SerializeInputPayload(int id, int inputNumber, float hor, float ver, float yaw, bool jump)
+        public byte[] SerializeInputPayload(int id, int inputNumber, float hor, float ver, float yaw, bool jump, Vector3 aimDir)
         {
             MemoryStream stream = new MemoryStream();
             BinaryWriter writer = new BinaryWriter(stream);
@@ -58,6 +58,10 @@ public class MainSerializer : MonoBehaviour
             writer.Write(ver);
             writer.Write(yaw);
             writer.Write(jump);
+
+            writer.Write(aimDir.x);
+            writer.Write(aimDir.y);
+            writer.Write(aimDir.z);
             return stream.ToArray();
         }
         //SERIALIZERS
@@ -67,7 +71,7 @@ public class MainSerializer : MonoBehaviour
             MemoryStream stream = new MemoryStream();
             BinaryWriter writer = new BinaryWriter(stream);
 
-            if(command == CommandType.None)
+            if (command == CommandType.None)
             {
                 writer.Write((byte)MsgType.Text);
                 //write the given text + color
@@ -82,7 +86,7 @@ public class MainSerializer : MonoBehaviour
                 writer.Write(text);
             }
 
-                return stream.ToArray();
+            return stream.ToArray();
         }
         //for pings + commands with no variables
         public byte[] SerializeTypes(bool ping = false, CommandType command = CommandType.None)
@@ -127,7 +131,7 @@ public class MainSerializer : MonoBehaviour
             //count of users
             writer.Write(list.Count);
             //all usernames
-            foreach(string user in list) writer.Write(user);
+            foreach (string user in list) writer.Write(user);
 
             return stream.ToArray();
         }
@@ -146,7 +150,7 @@ public class MainSerializer : MonoBehaviour
             return stream.ToArray();
         }
         //for sending player input
-        public byte[] SerializePlayerInput(int id, float hor, float ver, float yaw, bool jump)
+        public byte[] SerializePlayerInput(int id, float hor, float ver, float yaw, bool jump, Vector3 aimDir)
         {
             MemoryStream stream = new MemoryStream();
             BinaryWriter writer = new BinaryWriter(stream);
@@ -161,18 +165,21 @@ public class MainSerializer : MonoBehaviour
             writer.Write(yaw);
 
             writer.Write(jump);
-            //writer.Write(grounded);
-            
+
+            //for paw position 
+            writer.Write(aimDir.x);
+            writer.Write(aimDir.y);
+            writer.Write(aimDir.z);
 
             return stream.ToArray();
         }
         //for sending all player positions
-        public byte[] SerializeWorldPos(List<PlayerInfo> playerList, bool StartGame = false, float doorOpening=0.0f, float clousingTimer = 3.0f, ConnectionManager.DoorState doorState = ConnectionManager.DoorState.Closed)
+        public byte[] SerializeWorldPos(List<PlayerInfo> playerList, bool StartGame = false, float doorOpening = 0.0f, float clousingTimer = 3.0f, ConnectionManager.DoorState doorState = ConnectionManager.DoorState.Closed)
         {
             MemoryStream stream = new MemoryStream();
             BinaryWriter writer = new BinaryWriter(stream);
 
-            if(StartGame)
+            if (StartGame)
             {
                 writer.Write((byte)MsgType.Command);
                 writer.Write((byte)CommandType.StartGame);
@@ -182,7 +189,7 @@ public class MainSerializer : MonoBehaviour
             //write player count
             writer.Write(playerList.Count);
 
-            foreach(var player in playerList)
+            foreach (var player in playerList)
             {
                 //player id
                 writer.Write(player.id);
@@ -221,10 +228,10 @@ public class MainSerializer : MonoBehaviour
 
             for (int i = 0; i < pipeMap.GetLength(0); ++i)
             {
-                for(int j = 0; j<pipeMap.GetLength(1); ++j)
+                for (int j = 0; j < pipeMap.GetLength(1); ++j)
                 {
                     //corner or straight
-                    writer.Write(pipeMap[i, j].type); 
+                    writer.Write(pipeMap[i, j].type);
                     //not storing exit bc it can be reconstructed with type
                     //not storing prefab nor tileObj cuz they're GameObjects and not serializable
 
@@ -238,7 +245,7 @@ public class MainSerializer : MonoBehaviour
                     writer.Write(pipeMap[i, j].tileColor.g);
                     writer.Write(pipeMap[i, j].tileColor.b);
                     writer.Write(pipeMap[i, j].tileColor.a);
-                    
+
                 }
             }
 
@@ -343,7 +350,7 @@ public class MainSerializer : MonoBehaviour
                     break;
                 case CommandType.StartGame:
                     networkManager.LoadGameScene(reader);
-                   
+
                     break;
                 case CommandType.AddPlayer:
                     networkManager.usersList.Add(reader.ReadString());
@@ -386,7 +393,7 @@ public class MainSerializer : MonoBehaviour
             int count = reader.ReadInt32();
 
             //add all users
-            for(int i = 0; i < count; i++)
+            for (int i = 0; i < count; i++)
             {
                 networkManager.usersList.Add(reader.ReadString());
             }
@@ -400,7 +407,7 @@ public class MainSerializer : MonoBehaviour
         {
             networkManager = manager; // this is the server
         }
-        
+
         public override void Deserialize(byte[] data, Socket TCPfrom = null, EndPoint UDPfrom = null)
         {
             BinaryReader reader = new BinaryReader(new MemoryStream(data));
@@ -418,18 +425,18 @@ public class MainSerializer : MonoBehaviour
 
                     if (messageText == "Win")
                     {
-                        
-                        networkManager.DebugWinGame();      
+
+                        networkManager.DebugWinGame();
                     }
                     else if (messageText == "Lose")
                     {
-                        
-                        networkManager.DebugLoseGame();     
+
+                        networkManager.DebugLoseGame();
                     }
                     else
                     {
                         byte index = reader.ReadByte();
-                        // Si es texto normal, se envía al chat
+                        // Si es texto normal, se envï¿½a al chat
                         networkManager.ctpc.TCPSendChatMessage(TCPfrom, messageText, index);
                     }
                     break;
@@ -455,7 +462,7 @@ public class MainSerializer : MonoBehaviour
         }
 
         public void HandleInput(BinaryReader reader)
-        { 
+        {
             int id = reader.ReadInt32();
             int inputNumber = reader.ReadInt32();
             float hor = reader.ReadSingle();
@@ -463,8 +470,8 @@ public class MainSerializer : MonoBehaviour
             float yaw = reader.ReadSingle();
 
             bool jump = reader.ReadBoolean();
-            //bool grounded = reader.ReadBoolean();
-           
+            Vector3 aimDir = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+
 
             if (networkManager.playerInfoDic.TryGetValue(id, out PlayerInfo player))
             {
@@ -475,8 +482,12 @@ public class MainSerializer : MonoBehaviour
                     horizontal = hor,
                     vertical = ver,
                     yawRot = yaw,
-                    jump = jump
+                    jump = jump,
+                    aimDir = aimDir
+
                 });
+                player.SetInput(hor, ver, yaw, jump /*grounded*/, aimDir);
+
             }
         }
 
@@ -489,7 +500,7 @@ public class MainSerializer : MonoBehaviour
                     networkManager.ctpc.TCPNewUser(tcpFrom, userName);
                     break;
                 case CommandType.ConnectedUDP:
-                    if(udpFrom != null) networkManager.cudp.RegisterUDPClient(udpFrom);
+                    if (udpFrom != null) networkManager.cudp.RegisterUDPClient(udpFrom);
                     break;
                 case CommandType.StartGame:
                     networkManager.cudp.UDPStartGame();

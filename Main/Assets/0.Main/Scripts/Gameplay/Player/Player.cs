@@ -20,6 +20,7 @@ public class Player : NetObject
     Camera playerCam;
     bool holdingChip = false;
     public Transform paw;
+    Vector3 pawPos = Vector3.zero;
     public float dropChance = 0.1f;
 
     private readonly List<Color> playerColors = new List<Color>
@@ -51,6 +52,7 @@ public class Player : NetObject
     void Start()
     {
         boardScript = FindAnyObjectByType<PipeControl>();
+        playerCam = GetComponentInChildren<Camera>(true);
         ctrlDisplay = FindAnyObjectByType<ControlsDisplay>();
         //find the client network manager game object
         if (ClientNetworkManager.Instance != null) ClientNetworkManager.Instance.RegisterPlayerScript(this);
@@ -61,11 +63,11 @@ public class Player : NetObject
     {
 
         pColor = playerColors[index];
-        
-        if (boardScript) 
+
+        if (boardScript)
             boardScript.activePlayerColors.Add(pColor);
 
-        
+
     }
 
     // Update is called once per frame
@@ -79,29 +81,28 @@ public class Player : NetObject
             grabbedChip.gameObject.transform.position = paw.transform.position;
         }
 
-        //}
-        playerCam = GetComponentInChildren<Camera>();
+
+
         Vector2 screenPos = Pointer.current.position.value;
         Ray ray = playerCam.ScreenPointToRay(screenPos);
-        paw.parent.SetPositionAndRotation(ray.origin + ray.direction.normalized, playerCam.transform.rotation);
 
         //Debug.Log("screenPos: " + screenPos);
         //Debug.Log("paw position: " + paw.parent.transform.position);
         if (nearBoard)
         {
-            
-           
+
+
             Debug.DrawRay(ray.origin, ray.direction, Color.red);
             RaycastHit hit;
             if (Physics.Raycast(ray, out hit))
             {
-                
+
                 if (hit.collider.CompareTag("TubeTile"))
                 {
-                    
+
 
                     tileScript = hit.collider.gameObject.GetComponent<TubeTile>();
-                    
+
 
                     if (pColor == tileScript.GetPlayerColor())
                     {
@@ -109,14 +110,12 @@ public class Player : NetObject
                         {
                             int x = tileScript.xIndex;
                             int y = tileScript.yIndex;
-                            
+
                             Pipe p = boardScript.pipeMap[x, y];
-                            
+
                             OnTileRotated?.Invoke(p);
 
                         }
-
-                        //Debug.Log("Tapped" + hit.collider.gameObject.name);
                         if (tileScript)
                         {
                             if (prevTileScript)
@@ -124,7 +123,7 @@ public class Player : NetObject
 
                             tileScript.EnableEmission();
                             prevTileScript = tileScript;
-                        } 
+                        }
                     }
 
                 }
@@ -134,40 +133,35 @@ public class Player : NetObject
                 }
 
             }
-           
+
 
         }
         else
         {
             DisableAllTilesEmission();
-        }   
+        }
     }
 
     void DisableAllTilesEmission()
     {
-        //if (boardScript == null)
-        //    boardScript = GameObject.FindAnyObjectByType<PipeControl>();
+
 
         if (boardScript == null || boardScript.pipeMap == null) return;
 
         foreach (var p in boardScript.pipeMap)
         {
-            if(p.tileGO != null)
+            if (p.tileGO != null)
             {
                 if (p.tileGO.TryGetComponent<TubeTile>(out TubeTile tileScript))
                     tileScript.DisableEmission();
             }
-            
+
         }
     }
 
     void LateUpdate()
     {
-        if (!playerCam) playerCam = GetComponentInChildren<Camera>();
-        if (!playerCam) return;
 
-        Ray ray = playerCam.ScreenPointToRay(Pointer.current.position.value);
-        paw.parent.SetPositionAndRotation(ray.origin + ray.direction.normalized, playerCam.transform.rotation);
     }
 
     private void OnTriggerEnter(Collider other)
@@ -178,7 +172,7 @@ public class Player : NetObject
             Debug.Log("Near board");
         }
 
-        
+
     }
 
     private void OnTriggerStay(Collider other)
@@ -191,7 +185,7 @@ public class Player : NetObject
             if (Input.GetKeyDown(KeyCode.E) && !chip.grabbed)
             {
                 //chip.gameObject.transform.SetParent(paw.transform);
-                
+
                 //holdingChip = true;
                 chip.OnGrabbed();
                 ctrlDisplay.HideHoldUI();
@@ -207,16 +201,16 @@ public class Player : NetObject
         if (other.gameObject.GetComponent<PipeControl>())
         {
             nearBoard = false;
-            
+
         }
 
         if (other.gameObject.GetComponent<Microchip>())
         {
-            
+
             if (!ctrlDisplay) ctrlDisplay = FindAnyObjectByType<ControlsDisplay>(FindObjectsInactive.Include);
-            else 
+            else
                 ctrlDisplay.HideHoldUI();
-            
+
         }
     }
 
@@ -235,6 +229,19 @@ public class Player : NetObject
         w.Write(lastProcessedInput);
         w.Write(colorIndex);
         w.Write(playerName);
+
+
+        Vector3 pawPos = paw.parent.transform.position; //the server applied the direction
+
+
+        w.Write(pawPos.x);
+        w.Write(pawPos.y);
+        w.Write(pawPos.z);
+
+        //Vector3 camPos = GetComponentInChildren<Camera>(true).transform.position;
+
+        //if (paw)
+        //    paw.parent.transform.SetPositionAndRotation(camPos + aimDir.normalized, Quaternion.identity);
     }
 
     // Client reads position, rotation, color and name
@@ -249,6 +256,8 @@ public class Player : NetObject
         lastProcessedInput = r.ReadInt32();
         colorIndex = r.ReadByte();
         playerName = r.ReadString();
+
+        Vector3 replicatedPawPos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
 
         // Apply color using your existing method
         SetPlayerColor(colorIndex);
@@ -281,11 +290,17 @@ public class Player : NetObject
 
             this.enabled = isMyPlayer;
 
+            if (paw && paw.parent)
+            {
+                paw.parent.transform.SetPositionAndRotation(replicatedPawPos, Quaternion.identity);
+            }
+
             if (isMyPlayer)
             {
                 // Lab 9: Local player uses Prediction + Reconciliation (never interpolated)
                 useInterpolation = false;
                 if (input != null) input.Reconcile(serverPos, serverVelY, lastProcessedInput);
+                
             }
             else
             {
@@ -298,6 +313,9 @@ public class Player : NetObject
                     transform.rotation = Quaternion.Euler(0f, serverYaw, 0f);
                 }
                 interpolation.Add(tick, serverPos, serverYaw);
+
+                
+                
             }
         }
     }

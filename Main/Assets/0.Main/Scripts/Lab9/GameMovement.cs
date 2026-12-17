@@ -10,6 +10,9 @@ public struct NetInput
     public float vertical;
     public float yawRot;
     public bool jump;
+
+    public Vector2 mousePos;
+    public Vector3 aimDir;
 }
 public class GameMovement
 {
