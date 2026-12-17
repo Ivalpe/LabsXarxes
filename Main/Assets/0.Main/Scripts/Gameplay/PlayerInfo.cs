@@ -33,13 +33,13 @@ public class PlayerInfo
         position = SpawnManager.Instance != null ? SpawnManager.Instance.GetSpawnPosition(id) : Vector3.zero;
         rotation = SpawnManager.Instance != null ? SpawnManager.Instance.GetSpawnRotation(id) : Vector3.zero;
         scale = Vector3.one;
-        //yVelocity = 0;
+        
         playerName = "Unknown";
         color = UnityEngine.Color.white;
         input = new PlayerMoveInput();
     }
 
-    public PlayerInfo(int i, string name, Vector3 pos, Vector3 rot, Vector3 sc,/* float yVel,*/ byte index, UnityEngine.Color m_color)
+    public PlayerInfo(int i, string name, Vector3 pos, Vector3 rot, Vector3 sc, byte index, UnityEngine.Color m_color)
     {
         id = i; 
         playerName = name;
@@ -78,12 +78,13 @@ public class PlayerInfo
         input = new PlayerMoveInput();
     }
 
-    public void SetInput(float hor, float vet, float yaw, bool jump/*, bool grounded*/)
+    public void SetInput(float hor, float vet, float yaw, bool jump, Vector3 dir)
     {
         input.horizontal = hor;
         input.vertical = vet;
         input.yawRot = yaw;
         input.jump = jump;
+        input.aimDir = dir;
         //input.grounded = grounded;
     }
 
@@ -100,7 +101,9 @@ public class PlayerMoveInput
     public float yawRot;
 
     public bool jump;
-    //public bool grounded;
+
+    public Vector3 aimDir;
+    
 
     public PlayerMoveInput()
     {
@@ -108,6 +111,7 @@ public class PlayerMoveInput
         vertical = 0;
         yawRot = 0;
         jump = false;
+        aimDir = Vector3.forward.normalized;
         //grounded = false;
     }
     

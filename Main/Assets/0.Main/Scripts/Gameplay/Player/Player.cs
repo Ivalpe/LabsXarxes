@@ -20,6 +20,7 @@ public class Player : NetObject
     Camera playerCam;
     bool holdingChip = false;
     public Transform paw;
+    Vector3 pawPos = Vector3.zero;
     public float dropChance = 0.1f;
 
     private readonly List<Color> playerColors = new List<Color>
@@ -51,6 +52,7 @@ public class Player : NetObject
     void Start()
     {
         boardScript = FindAnyObjectByType<PipeControl>();
+        playerCam = GetComponentInChildren<Camera>(true);
         ctrlDisplay = FindAnyObjectByType<ControlsDisplay>();
         //find the client network manager game object
         if (ClientNetworkManager.Instance != null) ClientNetworkManager.Instance.RegisterPlayerScript(this);
@@ -79,14 +81,15 @@ public class Player : NetObject
             grabbedChip.gameObject.transform.position = paw.transform.position;
         }
 
-        //}
-        playerCam = GetComponentInChildren<Camera>();
+        
+        
         Vector2 screenPos = Pointer.current.position.value;
         Ray ray = playerCam.ScreenPointToRay(screenPos);
-        paw.parent.SetPositionAndRotation(ray.origin + ray.direction.normalized, playerCam.transform.rotation);
+        //pawPos = ray.origin + ray.direction.normalized;
+        //paw.parent.SetPositionAndRotation(ray.origin + ray.direction.normalized, playerCam.transform.rotation);
 
-        //Debug.Log("screenPos: " + screenPos);
-        //Debug.Log("paw position: " + paw.parent.transform.position);
+        Debug.Log("screenPos: " + screenPos);
+        Debug.Log("paw position: " + paw.parent.transform.position);
         if (nearBoard)
         {
             
@@ -163,11 +166,12 @@ public class Player : NetObject
 
     void LateUpdate()
     {
-        if (!playerCam) playerCam = GetComponentInChildren<Camera>();
-        if (!playerCam) return;
+        //if (!playerCam) playerCam = GetComponentInChildren<Camera>(true);
+        //if (!playerCam) return;
 
-        Ray ray = playerCam.ScreenPointToRay(Pointer.current.position.value);
-        paw.parent.SetPositionAndRotation(ray.origin + ray.direction.normalized, playerCam.transform.rotation);
+        //Ray ray = playerCam.ScreenPointToRay(); 
+        //pawPos = ray.origin + ray.direction.normalized;
+        //paw.parent.SetPositionAndRotation(pawPos, playerCam.transform.rotation);
     }
 
     private void OnTriggerEnter(Collider other)
@@ -235,6 +239,20 @@ public class Player : NetObject
         w.Write(lastProcessedInput);
         w.Write(colorIndex);
         w.Write(playerName);
+
+        Vector3 aimDir = GetComponent<PlayerInput>().aimDir;
+
+        w.Write(aimDir.x);
+        w.Write(aimDir.y);
+        w.Write(aimDir.z);
+        //w.Write(pawPos.x);
+        //w.Write(pawPos.y);
+        //w.Write(pawPos.z);
+
+        Vector3 camPos = GetComponentInChildren<Camera>(true).transform.position;
+
+        if (paw)
+            paw.parent.transform.SetPositionAndRotation(camPos + aimDir.normalized, Quaternion.identity);
     }
 
     // Client reads position, rotation, color and name
@@ -249,6 +267,22 @@ public class Player : NetObject
         lastProcessedInput = r.ReadInt32();
         colorIndex = r.ReadByte();
         playerName = r.ReadString();
+
+
+        Vector3 aimDir = Vector3.zero;
+        aimDir.x = r.ReadSingle();
+        aimDir.y = r.ReadSingle();
+        aimDir.z = r.ReadSingle();
+
+        Debug.Log($"aim direction: {aimDir}");
+        
+        Vector3 camPos = GetComponentInChildren<Camera>(true).transform.position;
+
+        if(paw) 
+            paw.parent.transform.SetPositionAndRotation(camPos + aimDir.normalized, Quaternion.identity);
+        //Debug.Log($"{playerName}'s paw pos: {pawPos}");
+
+
 
         // Apply color using your existing method
         SetPlayerColor(colorIndex);
