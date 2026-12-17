@@ -271,7 +271,7 @@ public class ConnectionManager : NetworkManager
                         playerObj.transform.rotation = Quaternion.Euler(player.rotation);
                         Player playerScript = playerObj.GetComponent<Player>();
                         Camera playerCam = playerObj.GetComponentInChildren<Camera>(true);
-                        playerScript.paw.parent.transform.position = playerCam.transform.position + inp.aimDir.normalized;
+                        playerScript.paw.parent.transform.position = playerCam.transform.position + inp.aimDir.normalized * 1.2f;
 
 
                         Debug.Log("Player Name = " + player.playerName + ", paw position = " + playerScript.paw.parent.position);
