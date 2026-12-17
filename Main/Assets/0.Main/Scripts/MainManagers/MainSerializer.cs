@@ -146,7 +146,7 @@ public class MainSerializer : MonoBehaviour
             return stream.ToArray();
         }
         //for sending player input
-        public byte[] SerializePlayerInput(int id, float hor, float ver, float yaw, bool jump, Vector3 aimDir)
+        public byte[] SerializePlayerInput(int id, float hor, float ver, float yaw, bool jump)
         {
             MemoryStream stream = new MemoryStream();
             BinaryWriter writer = new BinaryWriter(stream);
@@ -161,11 +161,8 @@ public class MainSerializer : MonoBehaviour
             writer.Write(yaw);
 
             writer.Write(jump);
-
-            //for paw position 
-            writer.Write(aimDir.x);
-            writer.Write(aimDir.y);
-            writer.Write(aimDir.z);
+            //writer.Write(grounded);
+            
 
             return stream.ToArray();
         }
@@ -432,7 +429,7 @@ public class MainSerializer : MonoBehaviour
                     else
                     {
                         byte index = reader.ReadByte();
-                        // Si es texto normal, se envï¿½a al chat
+                        // Si es texto normal, se envía al chat
                         networkManager.ctpc.TCPSendChatMessage(TCPfrom, messageText, index);
                     }
                     break;
@@ -466,7 +463,7 @@ public class MainSerializer : MonoBehaviour
             float yaw = reader.ReadSingle();
 
             bool jump = reader.ReadBoolean();
-            Vector3 aimDir = new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+            //bool grounded = reader.ReadBoolean();
            
 
             if (networkManager.playerInfoDic.TryGetValue(id, out PlayerInfo player))
@@ -479,10 +476,7 @@ public class MainSerializer : MonoBehaviour
                     vertical = ver,
                     yawRot = yaw,
                     jump = jump
-                    
                 });
-                player.SetInput(hor, ver, yaw, jump /*grounded*/, aimDir);
-
             }
         }
 
